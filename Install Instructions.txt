@@ -1,0 +1,3 @@
+1. Place the Bulk Renaming Utility folder in permanent file location of your choice
+2. Desktop Shortcut Creator: Run the Launch_Bulk_Renamer.bat
+3. Launch the shortcut

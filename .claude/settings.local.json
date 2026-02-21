@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(powershell -Command \":*)",
+      "Bash(powershell -Command \"Remove-Item ''$HOME\\\\Desktop\\\\Bulk Renaming Utility.lnk'' -Force\")",
+      "Bash(\"c:\\\\Projects\\\\Bulk Renaming Utility\\\\Create_Desktop_Shortcut.bat\")",
+      "Bash(powershell -Command \"Remove-Item \\([System.Environment]::GetFolderPath\\(''Desktop''\\) + ''\\\\Bulk Renaming Utility.lnk''\\) -Force -ErrorAction SilentlyContinue; & ''C:\\\\Projects\\\\Bulk Renaming Utility\\\\Create_Desktop_Shortcut.bat''\")"
+    ]
+  }
+}
