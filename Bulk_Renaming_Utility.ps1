@@ -41,6 +41,186 @@ $script:Colors = @{
 
 #region Helper Functions
 
+function Show-CustomFolderBrowser {
+    param([string]$StartPath = "")
+
+    $dlg = New-Object System.Windows.Forms.Form
+    $dlg.Text = "Select Folder"
+    $dlg.Size = New-Object System.Drawing.Size(700, 500)
+    $dlg.MinimumSize = New-Object System.Drawing.Size(500, 400)
+    $dlg.StartPosition = "CenterParent"
+    $dlg.BackColor = $script:Colors.Background
+    $dlg.ForeColor = $script:Colors.TextPrimary
+    $dlg.Font = New-Object System.Drawing.Font("Segoe UI", 10)
+
+    # Path bar
+    $pnlPath = New-Object System.Windows.Forms.Panel
+    $pnlPath.Dock = "Top"
+    $pnlPath.Height = 40
+    $pnlPath.Padding = New-Object System.Windows.Forms.Padding(8,8,8,4)
+
+    $txtPath = New-Object System.Windows.Forms.TextBox
+    $txtPath.Dock = "Fill"
+    $txtPath.BackColor = $script:Colors.Surface
+    $txtPath.ForeColor = $script:Colors.TextPrimary
+    $txtPath.BorderStyle = "FixedSingle"
+    $txtPath.Font = New-Object System.Drawing.Font("Segoe UI", 10)
+
+    $btnUp = New-Object System.Windows.Forms.Button
+    $btnUp.Dock = "Left"
+    $btnUp.Width = 60
+    $btnUp.Text = "Up"
+    $btnUp.FlatStyle = "Flat"
+    $btnUp.BackColor = $script:Colors.ButtonSecondary
+    $btnUp.ForeColor = $script:Colors.TextPrimary
+    $btnUp.FlatAppearance.BorderColor = $script:Colors.Border
+    $btnUp.Margin = New-Object System.Windows.Forms.Padding(0,0,8,0)
+
+    $pnlPath.Controls.Add($txtPath)
+    $pnlPath.Controls.Add($btnUp)
+
+    # ListView for folders/drives
+    $lv = New-Object System.Windows.Forms.ListView
+    $lv.Dock = "Fill"
+    $lv.View = "Details"
+    $lv.FullRowSelect = $true
+    $lv.BackColor = $script:Colors.Surface
+    $lv.ForeColor = $script:Colors.TextPrimary
+    $lv.BorderStyle = "FixedSingle"
+    $lv.Font = New-Object System.Drawing.Font("Segoe UI", 10)
+    $lv.Columns.Add("Name", 400) | Out-Null
+    $lv.Columns.Add("Type", 200) | Out-Null
+
+    # Bottom panel with buttons
+    $pnlBottom = New-Object System.Windows.Forms.Panel
+    $pnlBottom.Dock = "Bottom"
+    $pnlBottom.Height = 45
+    $pnlBottom.Padding = New-Object System.Windows.Forms.Padding(8,8,8,4)
+
+    $btnCancel = New-Object System.Windows.Forms.Button
+    $btnCancel.Dock = "Right"
+    $btnCancel.Width = 100
+    $btnCancel.Text = "Cancel"
+    $btnCancel.FlatStyle = "Flat"
+    $btnCancel.BackColor = $script:Colors.ButtonSecondary
+    $btnCancel.ForeColor = $script:Colors.TextPrimary
+    $btnCancel.FlatAppearance.BorderColor = $script:Colors.Border
+    $btnCancel.DialogResult = [System.Windows.Forms.DialogResult]::Cancel
+
+    $btnSelect = New-Object System.Windows.Forms.Button
+    $btnSelect.Dock = "Right"
+    $btnSelect.Width = 140
+    $btnSelect.Text = "Select This Folder"
+    $btnSelect.FlatStyle = "Flat"
+    $btnSelect.BackColor = $script:Colors.Accent
+    $btnSelect.ForeColor = [System.Drawing.Color]::White
+    $btnSelect.FlatAppearance.BorderSize = 0
+    $btnSelect.DialogResult = [System.Windows.Forms.DialogResult]::OK
+
+    $pnlBottom.Controls.Add($btnCancel)
+    $pnlBottom.Controls.Add($btnSelect)
+
+    $dlg.Controls.Add($lv)
+    $dlg.Controls.Add($pnlPath)
+    $dlg.Controls.Add($pnlBottom)
+    $dlg.AcceptButton = $btnSelect
+    $dlg.CancelButton = $btnCancel
+
+    # Navigation function
+    $navigateTo = {
+        param([string]$path)
+        $lv.Items.Clear()
+        $txtPath.Text = $path
+        $dlg.Tag = $path  # store current path
+
+        if ([string]::IsNullOrEmpty($path)) {
+            # Show all drives including mapped/network
+            foreach ($drive in [System.IO.DriveInfo]::GetDrives()) {
+                $driveType = switch ($drive.DriveType) {
+                    "Fixed"     { "Local Disk" }
+                    "Network"   { "Network Drive" }
+                    "Removable" { "Removable" }
+                    "CDRom"     { "CD-ROM" }
+                    default     { "Drive" }
+                }
+                $label = $drive.Name
+                try {
+                    if ($drive.IsReady -and $drive.VolumeLabel) {
+                        $label = "$($drive.VolumeLabel) ($($drive.Name.TrimEnd('\')))"
+                    }
+                } catch {}
+                $item = New-Object System.Windows.Forms.ListViewItem($label)
+                $item.SubItems.Add($driveType) | Out-Null
+                $item.Tag = $drive.RootDirectory.FullName
+                $lv.Items.Add($item) | Out-Null
+            }
+        } else {
+            try {
+                $dirInfo = New-Object System.IO.DirectoryInfo($path)
+                foreach ($dir in $dirInfo.GetDirectories()) {
+                    try {
+                        $item = New-Object System.Windows.Forms.ListViewItem($dir.Name)
+                        $item.SubItems.Add("Folder") | Out-Null
+                        $item.Tag = $dir.FullName
+                        $lv.Items.Add($item) | Out-Null
+                    } catch {}
+                }
+            } catch {
+                [System.Windows.Forms.MessageBox]::Show("Cannot access this folder:`n$($_.Exception.Message)", "Access Denied", "OK", "Warning")
+            }
+        }
+    }
+
+    # Wire up events
+    $lv.Add_DoubleClick({
+        if ($lv.SelectedItems.Count -gt 0) {
+            $target = $lv.SelectedItems[0].Tag
+            & $navigateTo $target
+        }
+    })
+
+    $btnUp.Add_Click({
+        $current = $dlg.Tag
+        if ([string]::IsNullOrEmpty($current)) { return }
+        $parent = [System.IO.Directory]::GetParent($current)
+        if ($parent) {
+            & $navigateTo $parent.FullName
+        } else {
+            & $navigateTo ""
+        }
+    })
+
+    $txtPath.Add_KeyDown({
+        if ($_.KeyCode -eq "Return") {
+            $p = $txtPath.Text.Trim()
+            if ([System.IO.Directory]::Exists($p)) {
+                & $navigateTo $p
+            } else {
+                [System.Windows.Forms.MessageBox]::Show("The path does not exist:`n$p", "Invalid Path", "OK", "Warning")
+            }
+            $_.Handled = $true
+            $_.SuppressKeyPress = $true
+        }
+    })
+
+    # Initial navigation
+    if ($StartPath -and [System.IO.Directory]::Exists($StartPath)) {
+        & $navigateTo $StartPath
+    } else {
+        & $navigateTo ""
+    }
+
+    $result = $dlg.ShowDialog()
+    $selectedPath = $dlg.Tag
+
+    $dlg.Dispose()
+
+    if ($result -eq [System.Windows.Forms.DialogResult]::OK -and $selectedPath -and [System.IO.Directory]::Exists($selectedPath)) {
+        return $selectedPath
+    }
+    return $null
+}
+
 function Extract-MovieInfo {
     param (
         [string]$FileName
@@ -331,14 +511,29 @@ $form.Controls.AddRange(@($lblTitle, $groupFolder, $groupFormat, $groupPreview, 
 
 #region Event Handlers
 
+# Allow typing a path (including UNC like \\server\share) in the folder textbox and pressing Enter
+$txtFolder.Add_KeyDown({
+    if ($_.KeyCode -eq "Return") {
+        $p = $txtFolder.Text.Trim()
+        if ([System.IO.Directory]::Exists($p)) {
+            $script:FolderPath = $p
+            $script:Files = Load-Files -Path $script:FolderPath
+            $statusLabel.Text = "  Loaded $($script:Files.Count) video files"
+            & $btnPreview.GetType().GetMethod("PerformClick").Invoke($btnPreview, $null)
+        } else {
+            [System.Windows.Forms.MessageBox]::Show("The path does not exist:`n$p", "Invalid Path", "OK", "Warning")
+        }
+        $_.Handled = $true
+        $_.SuppressKeyPress = $true
+    }
+})
+
 $btnBrowse.Add_Click({
-    $folderBrowser = New-Object System.Windows.Forms.FolderBrowserDialog
-    $folderBrowser.Description = "Select folder containing movie files"
-    $folderBrowser.ShowNewFolderButton = $false
-    
-    if ($folderBrowser.ShowDialog() -eq "OK") {
-        $txtFolder.Text = $folderBrowser.SelectedPath
-        $script:FolderPath = $folderBrowser.SelectedPath
+    $selectedPath = Show-CustomFolderBrowser -StartPath $script:FolderPath
+
+    if ($selectedPath) {
+        $txtFolder.Text = $selectedPath
+        $script:FolderPath = $selectedPath
         
         # Load files
         $script:Files = Load-Files -Path $script:FolderPath
